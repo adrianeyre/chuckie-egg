@@ -1,0 +1,13 @@
+# Single-package repo; this file only holds pnpm settings.
+
+# Packages whose install scripts may run. @parcel/watcher (through sass) ships
+# prebuilt binaries as optional dependencies; its install script only falls
+# back to a source build, which is never needed, so it stays off.
+allowBuilds:
+  '@parcel/watcher': false
+
+# The latest conventionalcommits preset (10.x) renders release notes only with
+# conventional-changelog-writer 9, and the latest release-notes-generator,
+# which semantic-release brings, still asks for 8. Drop this once it takes 9.
+overrides:
+  conventional-changelog-writer: ^9.3.0

@@ -6,7 +6,7 @@ exports[`Draw Sprite > Should render correctly 1`] = `
   "baseElement": <body>
     <div>
       <div
-        style="width: 0px; height: 0px; opacity: 1; -webkit-transform: translate3d(0px, 0px, 0); transform: translate3d(0px, 0px, 0); z-index: 5000;"
+        style="width: 0px; height: 0px; opacity: 1; transform: translate3d(0px, 0px, 0px); z-index: 5000;"
       >
         <img
           alt="sprite"
@@ -19,7 +19,7 @@ exports[`Draw Sprite > Should render correctly 1`] = `
   </body>,
   "container": <div>
     <div
-      style="width: 0px; height: 0px; opacity: 1; -webkit-transform: translate3d(0px, 0px, 0); transform: translate3d(0px, 0px, 0); z-index: 5000;"
+      style="width: 0px; height: 0px; opacity: 1; transform: translate3d(0px, 0px, 0px); z-index: 5000;"
     >
       <img
         alt="sprite"

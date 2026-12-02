@@ -1,44 +1,148 @@
+# Formatting, lint, typecheck, tests and the build, each its own job so they
+# all run side by side: the run takes as long as its slowest job, not the sum
+# of them. The tests are split into shards (Vitest's `--shard`), each sending
+# its coverage to Codecov, which merges them. `CI passed` needs every job, so
+# it is the one check to require in a ruleset.
+#
+# Runs on pull requests and on every push to master. A green run on master is
+# what starts the Release workflow (release.yml), so the merged commit is
+# verified once, here, rather than again before it is released.
 name: CI
 
-# Only on pull requests. A `push` trigger as well would double every run for
-# any branch that has a PR open, since both events fire for the same commit.
 on:
+  push:
+    branches: [master]
   pull_request:
     branches: [master]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the run it replaces. Runs on master
+# are never cancelled: each one decides whether its commit is released.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
-    name: Lint, typecheck, test, build
+  format:
+    name: Format
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 26
-          cache: npm
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Check formatting
-        run: npm run format:check
+        run: pnpm format:check
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Lint
-        run: npm run lint
+        run: pnpm lint
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Typecheck
-        run: npm run typecheck
+        run: pnpm typecheck
+
+  # Vitest, a shard of the test files each, with coverage. The upload needs
+  # the CODECOV_TOKEN secret; a failed upload never fails the run. A shard's
+  # number reaches its command through the environment, never through
+  # `${{ … }}` in `run:`.
+  test:
+    name: Test (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Test
-        run: npm run test
+        run: pnpm test:coverage --shard="$SHARD/2"
+        env:
+          SHARD: ${{ matrix.shard }}
+
+      - name: Upload coverage
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/lcov.info
+          disable_search: true
+          flags: unit
+          name: test-${{ matrix.shard }}
+          fail_ci_if_error: false
+
+  # Vite's production build only; the typecheck job covers `tsc`.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Build
-        run: npm run build
+        run: pnpm build:vite
+
+  # One check for the whole run, to require in a ruleset: it fails when any
+  # job above failed or was cancelled. It runs no code of its own.
+  ci-passed:
+    name: CI passed
+    if: ${{ always() }}
+    needs: [format, lint, typecheck, test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every job passed
+        run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "A job did not pass: $NEEDS"
+            exit 1
+          fi
+        env:
+          RESULT: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'skipped') && 'skipped' || 'success' }}
+          NEEDS: ${{ toJSON(needs) }}
