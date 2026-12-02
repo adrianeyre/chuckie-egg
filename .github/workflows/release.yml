@@ -1,12 +1,20 @@
+# Releases and publishes every commit to master that passes CI. It starts when
+# a CI run (ci.yml) on a push to master finishes green, so the merged commit
+# is verified once, by CI's parallel jobs, rather than again here.
+#
+# Two jobs run side by side. `release`: semantic-release reads the
+# conventional-commit messages since the last tag, decides the next version,
+# bumps package.json, writes the changelog, creates the git tag and publishes
+# the GitHub release. `build-site`: builds the site from the commit CI
+# verified. The site never shows the package version, so the build does not
+# need to wait for the bump. `deploy-site` publishes the build to GitHub Pages
+# once both have succeeded.
 name: Release
 
-# Runs on every push to master, which includes the commit created when a pull
-# request is merged. semantic-release reads the conventional-commit messages
-# since the last tag, decides the next version, bumps package.json, writes the
-# changelog, creates the git tag and publishes the GitHub release. The site is
-# then built from the bumped tree and deployed to GitHub Pages.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [master]
   workflow_dispatch:
 
@@ -14,57 +22,47 @@ on:
 # of this workflow publishes the site, and a cancelled deploy would leave it
 # serving a mix of two builds.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 permissions:
   contents: read
 
+env:
+  # The commit CI verified, or the tip of the branch when run by hand.
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
 jobs:
-  verify:
-    name: Verify
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-
-      - run: npm ci
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run test
-      - run: npm run build
-
   release:
     name: Semantic release
-    needs: verify
+    # Only a green CI run for a push to master in this repository: a pull
+    # request from a fork whose branch is called `master` matches the branch
+    # filter above, and must never start a release.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write # create tags, commits and releases
       issues: write # comment on released issues
       pull-requests: write # comment on released PRs
-      id-token: write # provenance, if npm publishing is ever enabled
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      # The whole history and its tags, which semantic-release reads to find
+      # the last release and the commits since. If master has moved on since
+      # this commit, semantic-release releases nothing: the newer commit's own
+      # CI run releases it once it has passed.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # semantic-release needs the full history and tags to work out the
-          # last release and the commits since.
+          ref: ${{ env.RELEASE_SHA }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Release
         env:
@@ -73,52 +71,47 @@ jobs:
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: npx semantic-release
+        run: pnpm semantic-release
 
-  # The site is built and published here, at the end of the release, rather
-  # than from a workflow of its own, so that what gets published is the tree
-  # semantic-release just bumped — anything that builds earlier, or from the
-  # triggering commit, publishes the *previous* release's version.
   build-site:
     name: Build the site
-    needs: release
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read # Configure Pages reads the site's settings; it writes nothing.
     steps:
-      - name: Checkout the released commit
-        uses: actions/checkout@v7
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # `master`, not the commit that triggered the run: the version bump
-          # semantic-release just pushed is one commit further on, and that
-          # bump is the whole reason this job waits for the release.
-          ref: master
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Report the version being published
-        run: echo "Publishing version $(node -p "require('./package.json').version")"
-
-      - name: Build
-        run: npm run build
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Configure Pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      # CI's typecheck job has already run `tsc` on this commit.
+      - name: Build
+        run: pnpm build:vite
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
 
   deploy-site:
     name: Deploy to GitHub Pages
-    needs: build-site
+    needs: [release, build-site]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write # publish the artifact
       id-token: write # the deployment's provenance token
@@ -128,4 +121,4 @@ jobs:
     steps:
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

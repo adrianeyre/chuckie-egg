@@ -2,7 +2,14 @@
 
 #### Technologies: TypeScript, React 19, Vite, SCSS
 
-[![CI](https://github.com/adrianeyre/chuckie-egg/actions/workflows/ci.yml/badge.svg)](https://github.com/adrianeyre/chuckie-egg/actions/workflows/ci.yml)
+[![CI](https://github.com/adrianeyre/chuckie-egg/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/adrianeyre/chuckie-egg/actions/workflows/ci.yml?query=branch%3Amaster)
+[![Coverage](https://codecov.io/gh/adrianeyre/chuckie-egg/graph/badge.svg?branch=master)](https://codecov.io/gh/adrianeyre/chuckie-egg)
+[![Release](https://github.com/adrianeyre/chuckie-egg/actions/workflows/release.yml/badge.svg?branch=master)](https://github.com/adrianeyre/chuckie-egg/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/adrianeyre/chuckie-egg?sort=semver)](https://github.com/adrianeyre/chuckie-egg/releases/latest)
+[![Node](https://img.shields.io/badge/node-%3E%3D26-339933?logo=node.js&logoColor=white)](package.json)
+[![pnpm](https://img.shields.io/badge/pnpm-%3E%3D12-F69220?logo=pnpm&logoColor=white)](package.json)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-FE5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org)
+[![semantic-release](https://img.shields.io/badge/semantic--release-conventionalcommits-e10079?logo=semantic-release)](https://github.com/semantic-release/semantic-release)
 
 As Hen-House Harry, the player must collect the twelve eggs positioned in each level, before a countdown timer reaches zero. In addition there are piles of seed which may be collected to increase points and stop the countdown timer for a while, but will otherwise be eaten by hens that patrol the level, causing them to pause. If the player touches a hen or falls through a gap in the bottom of the level, he loses a life. Each level is made of solid platforms, ladders and occasionally lift platforms that constantly move upwards but upon leaving the top of the screen will reappear at the bottom. Hitting the top of the screen while on one of these lifts, however, will also cause the player to lose a life.
 
@@ -15,26 +22,26 @@ As Hen-House Harry, the player must collect the twelve eggs positioned in each l
 
 ## <a name="Install">Installation and Run</a>
 
-Requires **Node 26 or newer**.
+Requires **Node 26 or newer** and **pnpm 12 or newer**.
 
 - To clone the repo and run the game
 
 ```shell
 $ git clone https://github.com/adrianeyre/chuckie-egg
 $ cd chuckie-egg
-$ npm install
-$ npm start
+$ pnpm install
+$ pnpm start
 ```
 
 - Other useful scripts
 
 ```shell
-$ npm run build          # typecheck, then produce a static site in dist/
-$ npm run preview        # serve the built site
-$ npm test               # run the test suite
-$ npm run lint           # ESLint
-$ npm run typecheck      # tsc --noEmit
-$ npm run format:check   # Prettier
+$ pnpm build             # typecheck, then produce a static site in dist/
+$ pnpm preview           # serve the built site
+$ pnpm test              # run the test suite
+$ pnpm lint              # ESLint
+$ pnpm typecheck         # tsc --noEmit
+$ pnpm format:check      # Prettier
 ```
 
 ## <a name="Shots">Screen Shots</a>
@@ -45,16 +52,20 @@ $ npm run format:check   # Prettier
 
 ## <a name="Release">Releases</a>
 
-Merging to `master` runs [semantic-release](https://github.com/semantic-release/semantic-release),
-which reads the conventional-commit messages since the last tag, works out the next version, writes
-`CHANGELOG.md`, tags the commit and publishes a GitHub release. The bumped tree is then built and
-deployed to GitHub Pages, so the published site is always the version that was just released.
+Every pull request runs the **CI** workflow: formatting, lint, typecheck, the tests (in shards, with
+coverage sent to [Codecov](https://codecov.io/gh/adrianeyre/chuckie-egg)) and the build, each as its
+own job so they all run side by side. `CI passed` is the single check to require.
 
-`conventional-changelog-conventionalcommits` is held at `9.x` on purpose. Its `10.x` templates need
-`conventional-changelog-writer@9`, and the newest `@semantic-release/release-notes-generator` and
-`@semantic-release/commit-analyzer` still depend on `conventional-changelog-writer@8`, so pairing
-the two majors makes the release fail while rendering the notes. Move the preset to `10.x` only
-once those plugins ship with writer 9.
+Merging to `master` runs CI once more on the merged commit; when it passes, the **Release** workflow
+runs [semantic-release](https://github.com/semantic-release/semantic-release), which reads the
+conventional-commit messages since the last tag, works out the next version, writes `CHANGELOG.md`,
+tags the commit and publishes a GitHub release. The site is built from the same commit alongside it
+and deployed to GitHub Pages once both have finished.
+
+`conventional-changelog-conventionalcommits` 10.x needs `conventional-changelog-writer@9`, while the
+newest `@semantic-release/release-notes-generator` and `@semantic-release/commit-analyzer` still ask
+for `@8`. The override in `pnpm-workspace.yaml` pins every copy to 9; drop it once those plugins take
+9 themselves.
 
 ## <a name="Play">Play Chuckie Egg</a>
 

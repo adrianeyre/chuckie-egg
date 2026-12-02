@@ -1,0 +1,24 @@
+# Node, pnpm and the project's dependencies, shared by every job that needs
+# them. Node and pnpm come from `devEngines` in package.json (the newest
+# versions matching its minimums), never from versions written in a workflow.
+# The pnpm store is cached, keyed on pnpm-lock.yaml, so an install is a copy
+# out of the cache rather than a download.
+name: Set up the project
+description: Install Node and pnpm from package.json, then the dependencies.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: package.json
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        cache: true
+
+    - name: Install
+      shell: bash
+      run: pnpm install --frozen-lockfile
